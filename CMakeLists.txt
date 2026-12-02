@@ -7,6 +7,7 @@ add_executable(campus-nav
     src/campus_csv.c
     src/graph.c
     src/route.c
+    src/route_json.c
     src/status.c
 )
 
