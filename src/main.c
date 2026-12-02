@@ -18,14 +18,30 @@ static bool parse_vertex_id(const char *argument, size_t *id)
     return true;
 }
 
-static NavStatus print_route(AdjGrpah *graph, size_t source, size_t target)
+static void print_path(const size_t *vertices, int count, int distance, const CampusVertexNames *names)
+{
+    printf("路径：");
+    for (int i = 0; i < count; i++) {
+        size_t id = vertices[i];
+        if (i > 0) {
+            printf(" -> ");
+        }
+        printf("%zu", id);
+        if (names->by_id[id][0] != '\0') {
+            printf("（%s）", names->by_id[id]);
+        }
+    }
+    printf("\n总距离：%d 米\n", distance);
+}
+
+static NavStatus print_route(AdjGrpah *graph, size_t source, size_t target, const CampusVertexNames *names)
 {
     if (source >= graph->vertex_count || graph->vertices[source].first == NULL ||
         target >= graph->vertex_count || graph->vertices[target].first == NULL) {
         return NAV_UNKNOWN_VERTEX;
     }
     if (source == target) {
-        printf("路径：%zu\n总距离：0 米\n", source);
+        print_path(&source, 1, 0, names);
         return NAV_OK;
     }
 
@@ -42,11 +58,7 @@ static NavStatus print_route(AdjGrpah *graph, size_t source, size_t target)
         return status;
     }
 
-    printf("路径：%zu", vertices[0]);
-    for (int i = 1; i < count; i++) {
-        printf(" -> %zu", vertices[i]);
-    }
-    printf("\n总距离：%d 米\n", paths.distance[target]);
+    print_path(vertices, count, paths.distance[target], names);
     return NAV_OK;
 }
 
@@ -75,7 +87,13 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
-    status = print_route(&graph, source, target);
+    CampusVertexNames names = {0};
+    status = campus_csv_load_vertex_names("data/顶点表.csv", &names);
+    if (status != NAV_OK) {
+        fprintf(stderr, "读取顶点名称失败，将仅显示 ID：%s\n", nav_status_message(status));
+    }
+
+    status = print_route(&graph, source, target, &names);
     adj_graph_destroy(&graph);
     if (status != NAV_OK) {
         fprintf(stderr, "查询 %zu -> %zu 失败：%s\n", source, target, nav_status_message(status));

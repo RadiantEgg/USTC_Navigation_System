@@ -73,3 +73,61 @@ void campus_csv_free(CampusCsvData *data)
         *data = (CampusCsvData){0};
     }
 }
+
+static NavStatus load_vertex_names(FILE *file, CampusVertexNames *names)
+{
+    char row[256];
+    if (fgets(row, sizeof row, file) == NULL) {
+        return ferror(file) ? NAV_IO_ERROR : NAV_INVALID_DATA;
+    }
+    const char *header = row;
+    if (strncmp(header, "\xEF\xBB\xBF", 3) == 0) {
+        header += 3;
+    }
+    const char expected[] = "ID,校区,类型,名称,";
+    if (strncmp(header, expected, sizeof expected - 1) != 0) {
+        return NAV_INVALID_DATA;
+    }
+
+    while (fgets(row, sizeof row, file) != NULL) {
+        char *id_end;
+        long id = strtol(row, &id_end, 10);
+        if (id_end == row || *id_end != ',' || id < 0 || id >= MAX_ADJ_GRAPH_VERTEX_COUNT) {
+            return NAV_INVALID_DATA;
+        }
+
+        const char *campus_end = strchr(id_end + 1, ',');
+        const char *type_end = campus_end == NULL ? NULL : strchr(campus_end + 1, ',');
+        const char *name_end = type_end == NULL ? NULL : strchr(type_end + 1, ',');
+        if (name_end == NULL) {
+            return NAV_INVALID_DATA;
+        }
+        const char *name = type_end + 1;
+        size_t length = (size_t)(name_end - name);
+        if (length >= sizeof names->by_id[id]) {
+            return NAV_INVALID_DATA;
+        }
+        memcpy(names->by_id[id], name, length);
+        names->by_id[id][length] = '\0';
+    }
+    return ferror(file) ? NAV_IO_ERROR : NAV_OK;
+}
+
+NavStatus campus_csv_load_vertex_names(const char *vertex_path, CampusVertexNames *out)
+{
+    if (vertex_path == NULL || out == NULL) {
+        return NAV_INVALID_ARGUMENT;
+    }
+    FILE *file = fopen(vertex_path, "rb");
+    if (file == NULL) {
+        return NAV_IO_ERROR;
+    }
+
+    CampusVertexNames names = {0};
+    NavStatus status = load_vertex_names(file, &names);
+    fclose(file);
+    if (status == NAV_OK) {
+        *out = names;
+    }
+    return status;
+}
